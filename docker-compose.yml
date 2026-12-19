@@ -1,0 +1,36 @@
+services:
+  backend-mock:
+    image: python:3.12-slim
+    working_dir: /app
+    volumes:
+      - ./backend:/app/backend
+    environment:
+      APP_ENV: development
+      AWS_MODE: mock
+      AWS_REGION: ap-south-1
+      ALLOWED_ORIGIN: http://localhost:5173
+      FRONTEND_BASE_URL: http://localhost:5173
+      LOCAL_DB_PATH: /app/backend/.winter_saathi_local.sqlite
+      LOCAL_API_HOST: 0.0.0.0
+      LOCAL_API_PORT: "8000"
+    ports:
+      - "8000:8000"
+    command: >
+      sh -c "pip install --no-cache-dir -r backend/requirements.txt &&
+             python backend/seed/seed.py --reset &&
+             python backend/src/local_server.py"
+
+  frontend-dev:
+    image: node:20-alpine
+    working_dir: /app/frontend
+    volumes:
+      - ./frontend:/app/frontend
+    environment:
+      VITE_API_URL: http://localhost:8000
+      VITE_APP_MODE: mock
+      VITE_AWS_REGION: ap-south-1
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend-mock
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"

@@ -1,0 +1,47 @@
+{
+  "appName": "Winter Saathi",
+  "tagline": "A winter-aware, memory-driven wellbeing companion for elders living alone.",
+  "disclaimer": "Winter Saathi is a wellbeing companion, NOT a medical diagnostic tool. It never diagnoses diseases or prescribes medicine changes. In an emergency in India, call 112.",
+  "syntheticNotice": "Demo profiles and 7-day history are 100% synthetic data.",
+  "nav": {
+    "familyHome": "Family Home",
+    "addElder": "Add Elder",
+    "logout": "Sign Out"
+  },
+  "login": {
+    "title": "Family Sign In",
+    "subtitle": "Monitor daily voice check-ins, winter trends, and explainable wellbeing alerts.",
+    "email": "Email Address",
+    "password": "Password",
+    "submit": "Sign In",
+    "mockBanner": "Development Mock Auth Mode (AWS_MODE=mock) — Not for production use.",
+    "useDemoCreds": "Fill Demo Account"
+  },
+  "elder": {
+    "tapToStart": "Tap the big button to start today's check-in",
+    "tapToSpeak": "Tap to Speak",
+    "listening": "Listening... please speak naturally",
+    "thinking": "One moment please...",
+    "speaking": "Winter Saathi is speaking...",
+    "completeTitle": "Thank you! Today's check-in is complete.",
+    "criticalTitle": "Please sit down and call 112 right now",
+    "call112": "Call 112 Emergency",
+    "familyInformed": "We have sent an urgent alert to your family.",
+    "familyAlertFailed": "Please call your family directly — automated alert delivery encountered an issue.",
+    "typeInstead": "Type instead",
+    "sendReply": "Send",
+    "fallbackToggle": "Voice Engine",
+    "micDeniedHelp": "Microphone permission was blocked. Enable microphone access in your browser address bar settings, or type your reply below.",
+    "invalidLink": "This elder link is expired or invalid. Please ask your family member to send a new Winter Saathi link.",
+    "offlineNotice": "No internet connection. Please check your connection and tap Retry.",
+    "retry": "Retry",
+    "startAgain": "Start New Check-In"
+  },
+  "dashboard": {
+    "whyThisAlert": "Why this alert?",
+    "acknowledge": "Acknowledge Alert",
+    "acknowledged": "Acknowledged",
+    "festiveMode": "Festive Travel Mode",
+    "festiveModeDesc": "Increases check-in frequency (09:00, 14:00, 19:30) while family is away."
+  }
+}

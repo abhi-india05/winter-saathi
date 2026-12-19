@@ -1,0 +1,21 @@
+{
+  "name": "winter-saathi",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Winter Saathi — A winter-aware, memory-driven wellbeing companion for elders living alone and their families.",
+  "scripts": {
+    "install:frontend": "npm --prefix frontend install",
+    "ci:frontend": "npm --prefix frontend ci",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "build:frontend": "npm --prefix frontend run build",
+    "typecheck:frontend": "npm --prefix frontend run typecheck",
+    "lint:frontend": "npm --prefix frontend run lint",
+    "format:frontend": "npm --prefix frontend run format",
+    "format:check": "npm --prefix frontend run format:check",
+    "test:frontend": "npm --prefix frontend run test",
+    "dev:backend": "python3 backend/src/local_server.py",
+    "seed:local": "python3 backend/seed/seed.py --reset",
+    "test:backend": "python3 -m unittest discover -s backend/tests -p \"test_*.py\" -t backend -v",
+    "smoke:local": "python3 backend/scripts/smoke_test.py http://127.0.0.1:8000"
+  }
+}

@@ -1,0 +1,87 @@
+name: Winter Saathi CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend (Python 3.12 + Tests + Lint)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/requirements-dev.txt
+      - name: Install backend dependencies
+        run: pip install -r backend/requirements-dev.txt
+      - name: Compile Python files
+        run: python -m compileall -q backend/src backend/tests backend/seed backend/scripts
+      - name: Ruff lint
+        working-directory: backend
+        run: ruff check src tests seed scripts
+      - name: Mypy type check
+        working-directory: backend
+        run: mypy src
+      - name: Pytest suite (unit, integration, contract, 8 scenarios)
+        working-directory: backend
+        env:
+          AWS_MODE: mock
+        run: pytest
+      - name: Live HTTP smoke test
+        env:
+          AWS_MODE: mock
+          LOCAL_DB_PATH: /tmp/ws_ci.sqlite
+        run: |
+          python backend/seed/seed.py --reset
+          python backend/src/local_server.py &
+          SERVER_PID=$!
+          sleep 2
+          python backend/scripts/smoke_test.py http://127.0.0.1:8000
+          kill $SERVER_PID
+
+  frontend:
+    name: Frontend (Node 20 + TypeScript + ESLint + Prettier + Vitest + Build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install frontend dependencies (uses npm ci when frontend/package-lock.json is committed)
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+      - name: TypeScript typecheck
+        run: npm run typecheck
+      - name: ESLint
+        run: npm run lint
+      - name: Prettier check
+        run: npm run format:check
+      - name: Vitest unit & component tests
+        run: npm run test
+      - name: Production Vite PWA build
+        run: npm run build
+
+  infrastructure:
+    name: AWS SAM Template Validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/setup-sam@v2
+      - name: Validate SAM template
+        working-directory: backend
+        run: sam validate --lint

@@ -1,0 +1,452 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Winter Saathi - Voice-first, memory-driven winter wellbeing companion for elderly people living alone.
+  Serverless AWS SAM stack: DynamoDB, S3, SNS, Cognito User/Identity Pools, HTTP API, Lambda (Python 3.12),
+  EventBridge Scheduler, and CloudWatch Log Groups.
+
+Parameters:
+  AppEnv:
+    Type: String
+    Default: production
+    AllowedValues: [development, staging, production]
+  BedrockModelId:
+    Type: String
+    Default: anthropic.claude-3-5-haiku-20241022-v1:0
+  EmbeddingModelId:
+    Type: String
+    Default: amazon.titan-embed-text-v2:0
+  GuardrailId:
+    Type: String
+    Default: ""
+  GuardrailVersion:
+    Type: String
+    Default: DRAFT
+  PollyVoiceId:
+    Type: String
+    Default: Kajal
+  PollyEngine:
+    Type: String
+    Default: neural
+  AlertEmail:
+    Type: String
+    Default: ""
+  AllowedOrigin:
+    Type: String
+    Default: http://localhost:5173
+  FrontendBaseUrl:
+    Type: String
+    Default: http://localhost:5173
+  WeatherApiBase:
+    Type: String
+    Default: https://api.open-meteo.com/v1/forecast
+  AqiApiBase:
+    Type: String
+    Default: https://air-quality-api.open-meteo.com/v1/air-quality
+  GeocodingApiBase:
+    Type: String
+    Default: https://geocoding-api.open-meteo.com/v1/search
+  ElderTokenPepper:
+    Type: String
+    NoEcho: true
+    Default: replace-with-strong-random-pepper
+
+Conditions:
+  HasAlertEmail: !Not [!Equals [!Ref AlertEmail, ""]]
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Architectures: [x86_64]
+    Tracing: Active
+    Tags:
+      Application: WinterSaathi
+      Environment: !Ref AppEnv
+    Environment:
+      Variables:
+        APP_ENV: !Ref AppEnv
+        AWS_MODE: aws
+        ELDERS_TABLE: !Ref EldersTable
+        CHECKINS_TABLE: !Ref CheckInsTable
+        MEMORY_TABLE: !Ref MemoryTable
+        ALERTS_TABLE: !Ref AlertsTable
+        AUDIO_BUCKET: !Ref AudioBucket
+        ALERT_TOPIC_ARN: !Ref AlertTopic
+        BEDROCK_MODEL_ID: !Ref BedrockModelId
+        EMBEDDING_MODEL_ID: !Ref EmbeddingModelId
+        GUARDRAIL_ID: !Ref GuardrailId
+        GUARDRAIL_VERSION: !Ref GuardrailVersion
+        POLLY_VOICE_ID: !Ref PollyVoiceId
+        POLLY_ENGINE: !Ref PollyEngine
+        ALLOWED_ORIGIN: !Ref AllowedOrigin
+        FRONTEND_BASE_URL: !Ref FrontendBaseUrl
+        WEATHER_API_BASE: !Ref WeatherApiBase
+        AQI_API_BASE: !Ref AqiApiBase
+        GEOCODING_API_BASE: !Ref GeocodingApiBase
+        ELDER_TOKEN_PEPPER: !Ref ElderTokenPepper
+
+Resources:
+  EldersTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${AWS::StackName}-Elders"
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification: { SSEEnabled: true }
+      AttributeDefinitions:
+        - { AttributeName: elder_id, AttributeType: S }
+        - { AttributeName: owner_user_id, AttributeType: S }
+      KeySchema:
+        - { AttributeName: elder_id, KeyType: HASH }
+      GlobalSecondaryIndexes:
+        - IndexName: owner-index
+          KeySchema:
+            - { AttributeName: owner_user_id, KeyType: HASH }
+          Projection: { ProjectionType: ALL }
+
+  CheckInsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${AWS::StackName}-CheckIns"
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification: { SSEEnabled: true }
+      AttributeDefinitions:
+        - { AttributeName: elder_id, AttributeType: S }
+        - { AttributeName: ts, AttributeType: S }
+      KeySchema:
+        - { AttributeName: elder_id, KeyType: HASH }
+        - { AttributeName: ts, KeyType: RANGE }
+
+  MemoryTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${AWS::StackName}-Memory"
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification: { SSEEnabled: true }
+      AttributeDefinitions:
+        - { AttributeName: elder_id, AttributeType: S }
+        - { AttributeName: ts, AttributeType: S }
+      KeySchema:
+        - { AttributeName: elder_id, KeyType: HASH }
+        - { AttributeName: ts, KeyType: RANGE }
+
+  AlertsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${AWS::StackName}-Alerts"
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification: { SSEEnabled: true }
+      AttributeDefinitions:
+        - { AttributeName: elder_id, AttributeType: S }
+        - { AttributeName: ts, AttributeType: S }
+        - { AttributeName: alert_id, AttributeType: S }
+      KeySchema:
+        - { AttributeName: elder_id, KeyType: HASH }
+        - { AttributeName: ts, KeyType: RANGE }
+      GlobalSecondaryIndexes:
+        - IndexName: alert-id-index
+          KeySchema:
+            - { AttributeName: alert_id, KeyType: HASH }
+          Projection: { ProjectionType: ALL }
+
+  AudioBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpirePollyAudioAfter1Day
+            Prefix: audio/
+            Status: Enabled
+            ExpirationInDays: 1
+
+  AudioBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref AudioBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: EnforceTLSOnly
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt AudioBucket.Arn
+              - !Sub "${AudioBucket.Arn}/*"
+            Condition:
+              Bool: { aws:SecureTransport: false }
+
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub "${AWS::StackName}-FamilyAlerts"
+      KmsMasterKeyId: alias/aws/sns
+
+  AlertEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasAlertEmail
+    Properties:
+      TopicArn: !Ref AlertTopic
+      Protocol: email
+      Endpoint: !Ref AlertEmail
+
+  FamilyUserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: !Sub "${AWS::StackName}-FamilyUsers"
+      UsernameAttributes: [email]
+      AutoVerifiedAttributes: [email]
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 10
+          RequireLowercase: true
+          RequireUppercase: true
+          RequireNumbers: true
+          RequireSymbols: true
+
+  FamilyUserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: !Sub "${AWS::StackName}-WebClient"
+      UserPoolId: !Ref FamilyUserPool
+      GenerateSecret: false
+      ExplicitAuthFlows:
+        - ALLOW_USER_SRP_AUTH
+        - ALLOW_USER_PASSWORD_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+      AccessTokenValidity: 1
+      IdTokenValidity: 1
+      RefreshTokenValidity: 14
+      TokenValidityUnits: { AccessToken: hours, IdToken: hours, RefreshToken: days }
+      PreventUserExistenceErrors: ENABLED
+
+  ElderTranscribeIdentityPool:
+    Type: AWS::Cognito::IdentityPool
+    Properties:
+      IdentityPoolName: !Sub "${AWS::StackName}_TranscribePool"
+      AllowUnauthenticatedIdentities: true
+      CognitoIdentityProviders:
+        - ClientId: !Ref FamilyUserPoolClient
+          ProviderName: !GetAtt FamilyUserPool.ProviderName
+
+  TranscribeBrowserRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${AWS::StackName}-TranscribeBrowserRole"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Federated: cognito-identity.amazonaws.com }
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals: { cognito-identity.amazonaws.com:aud: !Ref ElderTranscribeIdentityPool }
+      Policies:
+        - PolicyName: TranscribeStreamingOnly
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: AllowTranscribeStreamingOnly
+                Effect: Allow
+                Action: [transcribe:StartStreamTranscriptionWebSocket]
+                Resource: "*"
+
+  IdentityPoolRoleAttachment:
+    Type: AWS::Cognito::IdentityPoolRoleAttachment
+    Properties:
+      IdentityPoolId: !Ref ElderTranscribeIdentityPool
+      Roles:
+        unauthenticated: !GetAtt TranscribeBrowserRole.Arn
+        authenticated: !GetAtt TranscribeBrowserRole.Arn
+
+  WinterSaathiHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: $default
+      CorsConfiguration:
+        AllowOrigins: [!Ref AllowedOrigin]
+        AllowHeaders: [Authorization, Content-Type, X-Elder-Token, X-Correlation-Id]
+        AllowMethods: [GET, POST, PUT, OPTIONS]
+        MaxAge: 600
+      Auth:
+        Authorizers:
+          CognitoFamilyJwt:
+            IdentitySource: "$request.header.Authorization"
+            JwtConfiguration:
+              issuer: !Sub "https://cognito-idp.${AWS::Region}.amazonaws.com/${FamilyUserPool}"
+              audience: [!Ref FamilyUserPoolClient]
+
+  ProfileApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-profile-api"
+      CodeUri: src/
+      Handler: profile_api.handler.lambda_handler
+      MemorySize: 256
+      Timeout: 15
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:Query]
+              Resource:
+                - !GetAtt EldersTable.Arn
+                - !Sub "${EldersTable.Arn}/index/owner-index"
+            - Effect: Allow
+              Action: [dynamodb:Query]
+              Resource:
+                - !GetAtt CheckInsTable.Arn
+                - !GetAtt AlertsTable.Arn
+      Events:
+        CreateElder: { Type: HttpApi, Properties: { ApiId: !Ref WinterSaathiHttpApi, Path: /elders, Method: POST, Auth: { Authorizer: CognitoFamilyJwt } } }
+        ListElders: { Type: HttpApi, Properties: { ApiId: !Ref WinterSaathiHttpApi, Path: /elders, Method: GET, Auth: { Authorizer: CognitoFamilyJwt } } }
+        GetElder: { Type: HttpApi, Properties: { ApiId: !Ref WinterSaathiHttpApi, Path: /elders/{id}, Method: GET, Auth: { Authorizer: CognitoFamilyJwt } } }
+        UpdateElder: { Type: HttpApi, Properties: { ApiId: !Ref WinterSaathiHttpApi, Path: /elders/{id}, Method: PUT, Auth: { Authorizer: CognitoFamilyJwt } } }
+        GenerateElderLink: { Type: HttpApi, Properties: { ApiId: !Ref WinterSaathiHttpApi, Path: /elders/{id}/elder-link, Method: POST, Auth: { Authorizer: CognitoFamilyJwt } } }
+        RevokeElderLink: { Type: HttpApi, Properties: { ApiId: !Ref WinterSaathiHttpApi, Path: /elders/{id}/elder-link/revoke, Method: POST, Auth: { Authorizer: CognitoFamilyJwt } } }
+
+  OrchestratorFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-checkin-orchestrator"
+      CodeUri: src/
+      Handler: orchestrator.handler.lambda_handler
+      MemorySize: 512
+      Timeout: 29
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:Query]
+              Resource:
+                - !GetAtt EldersTable.Arn
+                - !GetAtt CheckInsTable.Arn
+                - !GetAtt MemoryTable.Arn
+                - !GetAtt AlertsTable.Arn
+                - !Sub "${AlertsTable.Arn}/index/alert-id-index"
+            - Effect: Allow
+              Action: [bedrock:InvokeModel, bedrock:ApplyGuardrail]
+              Resource:
+                - !Sub "arn:aws:bedrock:${AWS::Region}::foundation-model/*"
+                - !Sub "arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/*"
+                - !Sub "arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:guardrail/*"
+            - Effect: Allow
+              Action: [polly:SynthesizeSpeech]
+              Resource: "*"
+            - Effect: Allow
+              Action: [s3:PutObject, s3:GetObject]
+              Resource: !Sub "${AudioBucket.Arn}/audio/*"
+            - Effect: Allow
+              Action: [sns:Publish]
+              Resource: !Ref AlertTopic
+      Events:
+        CheckInTurn: { Type: HttpApi, Properties: { ApiId: !Ref WinterSaathiHttpApi, Path: /checkins/turn, Method: POST } }
+        CheckInAbandon: { Type: HttpApi, Properties: { ApiId: !Ref WinterSaathiHttpApi, Path: /checkins/abandon, Method: POST } }
+        ElderSessionBootstrap: { Type: HttpApi, Properties: { ApiId: !Ref WinterSaathiHttpApi, Path: /elder/session, Method: GET } }
+
+  DashboardApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-dashboard-api"
+      CodeUri: src/
+      Handler: dashboard_api.handler.lambda_handler
+      MemorySize: 256
+      Timeout: 15
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:Query, dynamodb:PutItem, dynamodb:UpdateItem]
+              Resource:
+                - !GetAtt EldersTable.Arn
+                - !GetAtt CheckInsTable.Arn
+                - !GetAtt MemoryTable.Arn
+                - !GetAtt AlertsTable.Arn
+                - !Sub "${AlertsTable.Arn}/index/alert-id-index"
+      Events:
+        GetCheckIns: { Type: HttpApi, Properties: { ApiId: !Ref WinterSaathiHttpApi, Path: /elders/{id}/checkins, Method: GET, Auth: { Authorizer: CognitoFamilyJwt } } }
+        GetTrends: { Type: HttpApi, Properties: { ApiId: !Ref WinterSaathiHttpApi, Path: /elders/{id}/trends, Method: GET, Auth: { Authorizer: CognitoFamilyJwt } } }
+        GetAlerts: { Type: HttpApi, Properties: { ApiId: !Ref WinterSaathiHttpApi, Path: /elders/{id}/alerts, Method: GET, Auth: { Authorizer: CognitoFamilyJwt } } }
+        GetMemories: { Type: HttpApi, Properties: { ApiId: !Ref WinterSaathiHttpApi, Path: /elders/{id}/memories, Method: GET, Auth: { Authorizer: CognitoFamilyJwt } } }
+        AckAlert: { Type: HttpApi, Properties: { ApiId: !Ref WinterSaathiHttpApi, Path: /alerts/{id}/ack, Method: POST, Auth: { Authorizer: CognitoFamilyJwt } } }
+
+  MissedCheckInSweeperFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-missed-checkin-sweeper"
+      CodeUri: src/
+      Handler: sweeper.handler.lambda_handler
+      MemorySize: 256
+      Timeout: 30
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:Scan, dynamodb:GetItem, dynamodb:Query, dynamodb:PutItem]
+              Resource:
+                - !GetAtt EldersTable.Arn
+                - !GetAtt CheckInsTable.Arn
+                - !GetAtt AlertsTable.Arn
+            - Effect: Allow
+              Action: [sns:Publish]
+              Resource: !Ref AlertTopic
+      Events:
+        HourlySweepSchedule:
+          Type: ScheduleV2
+          Properties:
+            Name: !Sub "${AWS::StackName}-hourly-sweeper"
+            ScheduleExpression: rate(1 hour)
+            FlexibleTimeWindow: { Mode: "OFF" }
+
+  ScheduledNudgeFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-scheduled-nudge"
+      CodeUri: src/
+      Handler: scheduled_nudge.handler.lambda_handler
+      MemorySize: 256
+      Timeout: 20
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:Scan, dynamodb:Query]
+              Resource:
+                - !GetAtt EldersTable.Arn
+                - !GetAtt CheckInsTable.Arn
+            - Effect: Allow
+              Action: [sns:Publish]
+              Resource: !Ref AlertTopic
+      Events:
+        DailyNudgeSchedule:
+          Type: ScheduleV2
+          Properties:
+            Name: !Sub "${AWS::StackName}-scheduled-nudge"
+            ScheduleExpression: rate(30 minutes)
+            FlexibleTimeWindow: { Mode: "OFF" }
+
+  ProfileApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: !Sub "/aws/lambda/${ProfileApiFunction}", RetentionInDays: 7 }
+  OrchestratorLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: !Sub "/aws/lambda/${OrchestratorFunction}", RetentionInDays: 7 }
+  DashboardApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: !Sub "/aws/lambda/${DashboardApiFunction}", RetentionInDays: 7 }
+  SweeperLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: !Sub "/aws/lambda/${MissedCheckInSweeperFunction}", RetentionInDays: 7 }
+  ScheduledNudgeLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: !Sub "/aws/lambda/${ScheduledNudgeFunction}", RetentionInDays: 7 }
+
+Outputs:
+  ApiUrl: { Description: API Gateway HTTP API endpoint URL, Value: !Sub "https://${WinterSaathiHttpApi}.execute-api.${AWS::Region}.amazonaws.com" }
+  UserPoolId: { Description: Cognito User Pool ID, Value: !Ref FamilyUserPool }
+  UserPoolClientId: { Description: Cognito User Pool Client ID, Value: !Ref FamilyUserPoolClient }
+  IdentityPoolId: { Description: Cognito Identity Pool ID, Value: !Ref ElderTranscribeIdentityPool }
+  AudioBucket: { Description: Private S3 Audio Bucket, Value: !Ref AudioBucket }
+  AlertTopicArn: { Description: SNS Alert Topic ARN, Value: !Ref AlertTopic }

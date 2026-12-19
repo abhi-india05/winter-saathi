@@ -1,0 +1,42 @@
+# Dependencies
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Build & test artefacts
+frontend/dist/
+frontend/coverage/
+backend/.aws-sam/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+
+# Local databases & runtime files
+*.sqlite
+*.sqlite3
+.winter_saathi_local.sqlite
+*.log
+
+# Secrets & environment files (never commit)
+.env
+.env.local
+.env.*.local
+backend/.env
+frontend/.env
+backend/samconfig.toml
+*.pem
+*.key
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/settings.json
+.idea/
+
+reports/
+docs/

@@ -1,0 +1,24 @@
+{
+  "name": "Winter Saathi",
+  "short_name": "Winter Saathi",
+  "description": "A winter-aware, memory-driven voice wellbeing companion for elderly people living alone.",
+  "start_url": "/login",
+  "display": "standalone",
+  "background_color": "#FAF7F2",
+  "theme_color": "#14263C",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icons/icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

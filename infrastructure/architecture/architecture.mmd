@@ -1,0 +1,53 @@
+flowchart TB
+    subgraph ElderDevice["Elder Phone (Mobile-First PWA)"]
+        Mic["16 kHz PCM AudioWorklet\n+ Web Speech Fallback"]
+        Speaker["Polly Audio Player\n+ Browser TTS Fallback"]
+    end
+    subgraph FamilyDevice["Family Browser (React + TypeScript PWA)"]
+        Dashboard["Family Dashboard\n(14-day Timeline, Trends, Why This Alert Drawer)"]
+        ProfileUI["Elder Profile & QR Link Generator"]
+    end
+    subgraph AWSAuth["AWS Auth & Hosting"]
+        Amplify["AWS Amplify Hosting"]
+        CognitoUP["Amazon Cognito User Pool"]
+        CognitoIP["Amazon Cognito Identity Pool\n(Transcribe Streaming Only)"]
+    end
+    subgraph AWSVoice["AWS Voice & AI"]
+        Transcribe["Amazon Transcribe Streaming"]
+        BedrockLLM["Amazon Bedrock (Claude + Guardrails)"]
+        BedrockEmb["Titan Text Embeddings V2 (512d)"]
+        Polly["Amazon Polly (Kajal)"]
+    end
+    subgraph AWSCompute["Serverless Backend (HTTP API + Python 3.12 Lambda)"]
+        APIGW["API Gateway HTTP API"]
+        ProfileLambda["profile-api Lambda"]
+        OrchLambda["checkin-orchestrator Lambda"]
+        DashLambda["dashboard-api Lambda"]
+        SweeperLambda["missed-checkin-sweeper Lambda"]
+        NudgeLambda["scheduled-nudge Lambda"]
+        EB["EventBridge Scheduler"]
+    end
+    subgraph AWSData["DynamoDB, S3, SNS & CloudWatch"]
+        DDB[("4 DynamoDB Tables\nElders, CheckIns, Memory, Alerts")]
+        S3[("Private S3 Audio Bucket\n1-day Expiry")]
+        SNS["Amazon SNS Email Alerts"]
+        CW["CloudWatch (7-day Redacted Logs)"]
+    end
+    OpenMeteo["Open-Meteo Weather & AQI (30-min cache)"]
+
+    Amplify --> ElderDevice
+    Amplify --> FamilyDevice
+    FamilyDevice --> CognitoUP
+    ElderDevice --> CognitoIP
+    Mic --> Transcribe --> ElderDevice
+    ElderDevice -->|POST /checkins/turn| APIGW
+    FamilyDevice -->|JWT Bearer| APIGW
+    APIGW --> ProfileLambda & OrchLambda & DashLambda
+    OrchLambda --> DDB & BedrockEmb & BedrockLLM & OpenMeteo & Polly & SNS
+    Polly --> S3 --> Speaker
+    ProfileLambda --> DDB
+    DashLambda --> DDB
+    EB --> SweeperLambda & NudgeLambda
+    SweeperLambda --> DDB & SNS
+    NudgeLambda --> DDB & SNS
+    OrchLambda -.-> CW

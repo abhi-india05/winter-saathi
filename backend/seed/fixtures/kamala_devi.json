@@ -1,0 +1,251 @@
+{
+  "notice": "100% synthetic demo dataset. Not real patient data.",
+  "elder": {
+    "elder_id": "eld_01JFKAMALADEVI000000000001",
+    "owner_user_id": "c3f1-demo",
+    "name": "Kamala Devi",
+    "age": 74,
+    "language": "hi-IN",
+    "city": "Delhi",
+    "lat": 28.6139,
+    "lon": 77.209,
+    "timezone": "Asia/Kolkata",
+    "conditions": ["hypertension", "mild COPD"],
+    "medicines": [
+      {
+        "med_id": "med_amlodipine01",
+        "name": "amlodipine",
+        "dose": "5 mg",
+        "time": "08:00",
+        "purpose": "blood pressure"
+      },
+      {
+        "med_id": "med_salbutamol02",
+        "name": "salbutamol inhaler",
+        "dose": "2 puffs",
+        "time": "as needed",
+        "purpose": "breathing"
+      }
+    ],
+    "allergies": ["penicillin"],
+    "contacts": [
+      {
+        "name": "Rohan Sharma",
+        "relation": "son",
+        "email": "rohan.demo@example.com",
+        "phone": "+91-9000000001",
+        "priority": 1,
+        "role": "family"
+      },
+      {
+        "name": "Meera Devi",
+        "relation": "neighbourhood ASHA volunteer",
+        "email": "meera.volunteer.demo@example.com",
+        "phone": "+91-9000000002",
+        "priority": 2,
+        "role": "volunteer"
+      }
+    ],
+    "consent": {
+      "given": true,
+      "given_by": "Kamala Devi (recorded by Rohan Sharma)",
+      "given_at": "2026-12-10T04:00:00Z",
+      "scope": "daily_voice_wellbeing_checkin_and_family_alerts"
+    },
+    "checkin_times": ["09:00"],
+    "festive_mode": false
+  },
+  "history_days": [
+    {
+      "days_ago": 7,
+      "hour_utc": 3,
+      "minute_utc": 35,
+      "status": "complete",
+      "response_delay_sec": 3.1,
+      "model_risk": "low",
+      "risk_level": "low",
+      "rule_flags": [],
+      "reasons": [],
+      "turns": [
+        {"role": "agent", "text": "Namaste Kamala ji. Aaj subah ki blood pressure wali goli, amlodipine, li aapne?"},
+        {"role": "elder", "text": "Haan beta, subah chai ke saath amlodipine le li. Tabiyat bilkul theek hai, kamra bhi garam hai."},
+        {"role": "agent", "text": "Bahut badhiya Kamala ji. Apna khayal rakhiye."}
+      ],
+      "extracted": {
+        "symptoms": [],
+        "medicines": [{"name": "amlodipine", "status": "taken"}],
+        "mood": "good",
+        "room_warm": true,
+        "risk_level": "low",
+        "reasons": []
+      },
+      "memory_summary": "Normal morning check-in. Took amlodipine on time, room warm, mood good, no symptoms.",
+      "memory_tags": ["normal_checkin", "medicine_taken", "warm_room"]
+    },
+    {
+      "days_ago": 6,
+      "hour_utc": 3,
+      "minute_utc": 40,
+      "status": "complete",
+      "response_delay_sec": 3.4,
+      "model_risk": "low",
+      "risk_level": "low",
+      "rule_flags": [],
+      "reasons": [],
+      "turns": [
+        {"role": "agent", "text": "Namaste Kamala ji. Aaj amlodipine li aur tabiyat kaisi hai?"},
+        {"role": "elder", "text": "Haan goli le li. Sab theek hai, dhoop mein baithi hoon."},
+        {"role": "agent", "text": "Sun kar accha laga Kamala ji. Dhanyavaad."}
+      ],
+      "extracted": {
+        "symptoms": [],
+        "medicines": [{"name": "amlodipine", "status": "taken"}],
+        "mood": "good",
+        "room_warm": true,
+        "risk_level": "low",
+        "reasons": []
+      },
+      "memory_summary": "Normal day. Took amlodipine as scheduled, sat in the sun, felt fine with good mood.",
+      "memory_tags": ["normal_checkin", "medicine_taken"]
+    },
+    {
+      "days_ago": 5,
+      "hour_utc": 3,
+      "minute_utc": 42,
+      "status": "complete",
+      "response_delay_sec": 3.9,
+      "model_risk": "low",
+      "risk_level": "low",
+      "rule_flags": [],
+      "reasons": ["Mild winter knee pain reported"],
+      "turns": [
+        {"role": "agent", "text": "Namaste Kamala ji. Aaj amlodipine li aur kaisa lag raha hai?"},
+        {"role": "elder", "text": "Haan goli le li. Thand se thoda ghutne mein dard hai, baaki sab theek hai."},
+        {"role": "agent", "text": "Samajh gayi Kamala ji. Pairon ko garam rakhiye, dhanyavaad."}
+      ],
+      "extracted": {
+        "symptoms": [{"name": "knee pain", "severity": "mild", "new": true}],
+        "medicines": [{"name": "amlodipine", "status": "taken"}],
+        "mood": "ok",
+        "room_warm": true,
+        "risk_level": "low",
+        "reasons": ["Mild winter knee pain reported"]
+      },
+      "memory_summary": "Took amlodipine on time. Reported mild knee pain due to winter chill, otherwise fine.",
+      "memory_tags": ["knee_pain", "medicine_taken", "winter_chill"]
+    },
+    {
+      "days_ago": 4,
+      "hour_utc": 3,
+      "minute_utc": 48,
+      "status": "complete",
+      "response_delay_sec": 4.2,
+      "model_risk": "low",
+      "risk_level": "low",
+      "rule_flags": [],
+      "reasons": ["Evening medicine routine skipped"],
+      "turns": [
+        {"role": "agent", "text": "Namaste Kamala ji. Kal shaam aur aaj ki dawaiyan samay par li?"},
+        {"role": "elder", "text": "Subah wali amlodipine li, par kal shaam ko goli bhool gayi thi. Mood theek hai."},
+        {"role": "agent", "text": "Koi baat nahi Kamala ji, aaj samay par dhyan rakhiyega."}
+      ],
+      "extracted": {
+        "symptoms": [],
+        "medicines": [{"name": "amlodipine", "status": "missed"}],
+        "mood": "ok",
+        "room_warm": true,
+        "risk_level": "low",
+        "reasons": ["Evening tablet skipped"]
+      },
+      "memory_summary": "Skipped evening tablet; mood ok, room warm, no new physical symptoms.",
+      "memory_tags": ["missed_medicine", "evening_tablet"]
+    },
+    {
+      "days_ago": 3,
+      "hour_utc": 3,
+      "minute_utc": 50,
+      "status": "complete",
+      "response_delay_sec": 5.4,
+      "model_risk": "low",
+      "risk_level": "moderate",
+      "rule_flags": ["combo_cold_wave_unheated_room_with_symptom"],
+      "reasons": ["Mild cough reported", "Room was cold (Delhi 4.0C)"],
+      "turns": [
+        {"role": "agent", "text": "Namaste Kamala ji. Aaj tabiyat aur kamre ki garmi kaisi hai?"},
+        {"role": "elder", "text": "Amlodipine le li, par thodi khansi ho rahi hai aur kamra kaafi thanda hai."},
+        {"role": "agent", "text": "Kamra garam rakhne ki koshish kijiye aur garam paani pijiye Kamala ji."}
+      ],
+      "extracted": {
+        "symptoms": [{"name": "cough", "severity": "mild", "new": true}],
+        "medicines": [{"name": "amlodipine", "status": "taken"}],
+        "mood": "ok",
+        "room_warm": false,
+        "risk_level": "low",
+        "reasons": ["Mild cough and cold room"]
+      },
+      "memory_summary": "Reported mild cough and cold unheated room during Delhi cold wave; took morning amlodipine.",
+      "memory_tags": ["cough", "cold_room", "medicine_taken"]
+    },
+    {
+      "days_ago": 2,
+      "hour_utc": 3,
+      "minute_utc": 42,
+      "status": "complete",
+      "response_delay_sec": 6.8,
+      "model_risk": "moderate",
+      "risk_level": "moderate",
+      "rule_flags": ["combo_missed_bp_med_plus_dizziness"],
+      "reasons": [
+        "Missed blood-pressure medicine (amlodipine) combined with dizziness",
+        "Room was cold and mood was low"
+      ],
+      "turns": [
+        {"role": "agent", "text": "Namaste Kamala ji. Aaj subah ki amlodipine li aapne?"},
+        {"role": "elder", "text": "Nahi, aaj subah bhool gayi aur thode chakkar aa rahe hain. Kamra thanda hai."},
+        {"role": "agent", "text": "Kripya aaram se baith jaiye. Maine Rohan ko khabar kar di hai."}
+      ],
+      "extracted": {
+        "symptoms": [{"name": "dizziness", "severity": "mild", "new": true}],
+        "medicines": [{"name": "amlodipine", "status": "missed"}],
+        "mood": "low",
+        "room_warm": false,
+        "risk_level": "moderate",
+        "reasons": ["BP tablet missed, dizziness, room cold"]
+      },
+      "memory_summary": "Reported dizziness after missing the morning BP tablet (amlodipine). Room was cold and mood low.",
+      "memory_tags": ["dizziness", "missed_medicine", "cold_room", "low_mood"],
+      "seed_alert": {
+        "alert_id": "alt_01JFKAMALADEVI000000000002",
+        "kind": "combination",
+        "risk_level": "moderate",
+        "status": "sent"
+      }
+    },
+    {
+      "days_ago": 1,
+      "hour_utc": 3,
+      "minute_utc": 55,
+      "status": "complete",
+      "response_delay_sec": 8.4,
+      "model_risk": "low",
+      "risk_level": "low",
+      "rule_flags": [],
+      "reasons": ["Low mood, slower replies, ongoing mild cough"],
+      "turns": [
+        {"role": "agent", "text": "Namaste Kamala ji. Aaj kaisa lag raha hai aur amlodipine li?"},
+        {"role": "elder", "text": "Haan goli le li. Par mann thoda udaas hai aur khansi abhi bhi chal rahi hai."},
+        {"role": "agent", "text": "Aap akeli nahi hain Kamala ji. Garam rahiye, main kal phir baat karungi."}
+      ],
+      "extracted": {
+        "symptoms": [{"name": "cough", "severity": "mild", "new": false}],
+        "medicines": [{"name": "amlodipine", "status": "taken"}],
+        "mood": "low",
+        "room_warm": true,
+        "risk_level": "low",
+        "reasons": ["Low mood, slower replies, cough continues"]
+      },
+      "memory_summary": "Low mood with slower replies and ongoing mild cough; took amlodipine and room was warm.",
+      "memory_tags": ["low_mood", "cough", "slower_replies", "medicine_taken"]
+    }
+  ]
+}
