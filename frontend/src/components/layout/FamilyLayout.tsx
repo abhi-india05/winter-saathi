@@ -21,7 +21,7 @@ export const FamilyLayout: React.FC<{ children: React.ReactNode }> = ({ children
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">
           <div className="flex items-center gap-6">
-            <Link to="/family" className="flex items-center gap-2.5">
+            <Link to="/" className="flex items-center gap-2.5">
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-winter-navy text-teal-200">
                 <Snowflake className="h-5 w-5" />
               </span>
@@ -99,7 +99,7 @@ export const FamilyLayout: React.FC<{ children: React.ReactNode }> = ({ children
             <ShieldAlert className="h-4 w-4 shrink-0 text-winter-teal" />
             {t.disclaimer}
           </p>
-          <p className="font-medium text-slate-500">{t.syntheticNotice}</p>
+          <p className="font-medium text-slate-500">{t.privacyNotice}</p>
         </div>
       </footer>
     </div>

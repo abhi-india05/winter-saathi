@@ -2,10 +2,13 @@
   "appName": "Winter Saathi",
   "tagline": "A winter-aware, memory-driven wellbeing companion for elders living alone.",
   "disclaimer": "Winter Saathi is a wellbeing companion, NOT a medical diagnostic tool. It never diagnoses diseases or prescribes medicine changes. In an emergency in India, call 112.",
-  "syntheticNotice": "Demo profiles and 7-day history are 100% synthetic data.",
+  "privacyNotice": "All elder profiles and check-in records are private to your family account.",
   "nav": {
-    "familyHome": "Family Home",
+    "home": "Home",
+    "familyHome": "Family Portal",
     "addElder": "Add Elder",
+    "login": "Sign In",
+    "signup": "Sign Up",
     "logout": "Sign Out"
   },
   "login": {
@@ -14,8 +17,17 @@
     "email": "Email Address",
     "password": "Password",
     "submit": "Sign In",
-    "mockBanner": "Development Mock Auth Mode (AWS_MODE=mock) — Not for production use.",
-    "useDemoCreds": "Fill Demo Account"
+    "switchToSignup": "New to Winter Saathi? Create a family account"
+  },
+  "signup": {
+    "title": "Create Family Account",
+    "subtitle": "Set up daily winter check-ins and wellbeing alerts for your loved ones.",
+    "name": "Your Full Name",
+    "email": "Email Address",
+    "password": "Password",
+    "confirmPassword": "Confirm Password",
+    "submit": "Create Account",
+    "switchToLogin": "Already have an account? Sign in"
   },
   "elder": {
     "tapToStart": "Tap the big button to start today's check-in",

@@ -148,6 +148,21 @@ def authenticate_family(event: dict[str, Any]) -> FamilyPrincipal:
     return verify_dev_mock_token(raw_token)
 
 
+def hash_password(password: str) -> str:
+    salt = secrets.token_hex(16)
+    derived = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 120_000).hex()
+    return f"pbkdf2_sha256${salt}${derived}"
+
+
+def verify_password(password: str, stored_hash: str) -> bool:
+    parts = stored_hash.split("$")
+    if len(parts) != 3 or parts[0] != "pbkdf2_sha256":
+        return False
+    _, salt, expected_hex = parts
+    derived = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 120_000).hex()
+    return hmac.compare_digest(derived, expected_hex)
+
+
 def ensure_elder_ownership(principal: FamilyPrincipal, elder: ElderProfile) -> None:
     if elder.owner_user_id != principal.user_id:
         raise ForbiddenError("You do not have permission to access this elder profile.")

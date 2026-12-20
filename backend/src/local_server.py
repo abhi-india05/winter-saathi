@@ -12,24 +12,17 @@ _SRC_DIR = os.path.dirname(os.path.abspath(__file__))
 if _SRC_DIR not in sys.path:
     sys.path.insert(0, _SRC_DIR)
 
-from common.auth import create_dev_mock_token
+from common.auth import create_dev_mock_token, hash_password, verify_password
 from common.config import get_settings
-from common.errors import ValidationError, error_response, json_response
-from common.ids import new_correlation_id
+from common.database import LocalSQLiteDatabaseAdapter, get_database
+from common.errors import AppError, ValidationError, error_response, json_response
+from common.ids import generate_ulid, new_correlation_id
+from common.time_utils import to_iso_utc, utc_now
 from dashboard_api.handler import lambda_handler as dashboard_handler
 from orchestrator.handler import lambda_handler as orchestrator_handler
 from profile_api.handler import lambda_handler as profile_handler
 from scheduled_nudge.handler import lambda_handler as nudge_handler
 from sweeper.handler import lambda_handler as sweeper_handler
-
-DEV_MOCK_USERS: dict[str, dict[str, str]] = {
-    "demo@example.com": {
-        "user_id": "c3f1-demo",
-        "email": "demo@example.com",
-        "name": "Rohan Sharma (Demo Family)",
-        "password": "WinterSaathiDemo!2026",
-    }
-}
 
 
 def dispatch_http_event(method: str, path: str, headers: dict[str, str], query: dict[str, str], body: str) -> dict[str, Any]:
@@ -51,11 +44,56 @@ def dispatch_http_event(method: str, path: str, headers: dict[str, str], query: 
             origin=origin,
         )
 
-    if clean_path == "/auth/mock-login" and method == "POST":
+    if clean_path == "/auth/signup" and method == "POST":
         settings = get_settings()
         if not settings.is_mock:
             return error_response(
-                ValidationError("Mock login is disabled in AWS mode. Authenticate with Amazon Cognito."),
+                ValidationError("Local signup is disabled in AWS mode. Register with Amazon Cognito."),
+                correlation_id=corr_id,
+                origin=origin,
+            )
+        try:
+            payload = json.loads(body or "{}")
+        except json.JSONDecodeError:
+            return error_response(ValidationError("Invalid JSON body."), correlation_id=corr_id, origin=origin)
+        name = str(payload.get("name", "")).strip()
+        email = str(payload.get("email", "")).strip().lower()
+        password = str(payload.get("password", ""))
+        if len(name) < 2:
+            return error_response(ValidationError("Full name must be at least 2 characters."), correlation_id=corr_id, origin=origin)
+        if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
+            return error_response(ValidationError("Enter a valid email address."), correlation_id=corr_id, origin=origin)
+        if len(password) < 6:
+            return error_response(ValidationError("Password must be at least 6 characters."), correlation_id=corr_id, origin=origin)
+        db = get_database()
+        if not isinstance(db, LocalSQLiteDatabaseAdapter):
+            return error_response(ValidationError("Local user store unavailable."), correlation_id=corr_id, origin=origin)
+        try:
+            created_user = db.create_user(
+                user_id=f"usr_{generate_ulid()}",
+                email=email,
+                name=name,
+                password_hash=hash_password(password),
+                created_at=to_iso_utc(utc_now()),
+            )
+        except AppError as exc:
+            return error_response(exc, correlation_id=corr_id, origin=origin)
+        token = create_dev_mock_token(user_id=created_user["user_id"], email=created_user["email"])
+        return json_response(
+            201,
+            {
+                "access_token": token,
+                "user": created_user,
+            },
+            correlation_id=corr_id,
+            origin=origin,
+        )
+
+    if clean_path in {"/auth/login", "/auth/mock-login"} and method == "POST":
+        settings = get_settings()
+        if not settings.is_mock:
+            return error_response(
+                ValidationError("Local login is disabled in AWS mode. Authenticate with Amazon Cognito."),
                 correlation_id=corr_id,
                 origin=origin,
             )
@@ -65,20 +103,22 @@ def dispatch_http_event(method: str, path: str, headers: dict[str, str], query: 
             return error_response(ValidationError("Invalid JSON body."), correlation_id=corr_id, origin=origin)
         email = str(payload.get("email", "")).strip().lower()
         password = str(payload.get("password", ""))
-        user = DEV_MOCK_USERS.get(email)
-        if not user or user["password"] != password:
+        db = get_database()
+        if not isinstance(db, LocalSQLiteDatabaseAdapter):
+            return error_response(ValidationError("Local user store unavailable."), correlation_id=corr_id, origin=origin)
+        user_record = db.get_user_by_email(email)
+        if not user_record or not verify_password(password, user_record["password_hash"]):
             return error_response(
-                ValidationError("Invalid development email or password.", status_code=401, error_code="INVALID_CREDENTIALS"),
+                ValidationError("Invalid email or password.", status_code=401, error_code="INVALID_CREDENTIALS"),
                 correlation_id=corr_id,
                 origin=origin,
             )
-        token = create_dev_mock_token(user_id=user["user_id"], email=user["email"])
+        token = create_dev_mock_token(user_id=user_record["user_id"], email=user_record["email"])
         return json_response(
             200,
             {
                 "access_token": token,
-                "user": {"user_id": user["user_id"], "email": user["email"], "name": user["name"]},
-                "mode": "development_mock_only",
+                "user": {"user_id": user_record["user_id"], "email": user_record["email"], "name": user_record["name"]},
             },
             correlation_id=corr_id,
             origin=origin,

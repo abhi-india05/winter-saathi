@@ -1,7 +1,8 @@
 import React, { Suspense, lazy } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { ProtectedRoute } from '../features/auth/ProtectedRoute';
 
+const HomePage = lazy(() => import('../pages/HomePage').then((m) => ({ default: m.HomePage })));
 const LoginPage = lazy(() => import('../pages/LoginPage').then((m) => ({ default: m.LoginPage })));
 const FamilyHomePage = lazy(() =>
   import('../pages/FamilyHomePage').then((m) => ({ default: m.FamilyHomePage }))
@@ -32,8 +33,9 @@ export const AppRouter: React.FC = () => (
   <BrowserRouter>
     <Suspense fallback={<RouteLoader />}>
       <Routes>
-        <Route path="/" element={<Navigate to="/family" replace />} />
-        <Route path="/login" element={<LoginPage />} />
+        <Route path="/" element={<HomePage />} />
+        <Route path="/login" element={<LoginPage initialMode="login" />} />
+        <Route path="/signup" element={<LoginPage initialMode="signup" />} />
         <Route
           path="/family"
           element={

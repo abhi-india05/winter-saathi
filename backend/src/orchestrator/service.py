@@ -18,7 +18,6 @@ from common.models import (
     ConversationTurn,
     ElderProfile,
     ModelOutputContract,
-    WeatherContext,
 )
 from common.notifications import NotificationAdapter, get_notification_adapter
 from common.prompts import build_conversation_messages, build_system_prompt
@@ -120,7 +119,67 @@ def process_checkin_turn(
             checkin.response_delay_sec = request.response_delay_sec
 
     if request.is_opening and not request.text.strip():
-        greeting = _build_opening_greeting(elder, language)
+        history_start = days_ago_utc_iso(16)
+        recent_checkins = database.list_checkins_range(elder_id=elder.elder_id, start_ts=history_start, limit=100)
+        trends = compute_trends(elder=elder, checkins=recent_checkins)
+        weather = weather_adapter.get_weather(elder.city, elder.lat, elder.lon)
+
+        opening_query_parts = [f"daily check-in in {elder.city}"]
+        if weather.available and weather.temp_c is not None and weather.temp_c <= 10.0:
+            opening_query_parts.append("cold weather room warmth")
+        if elder.conditions:
+            opening_query_parts.append(f"conditions: {', '.join(elder.conditions)}")
+        if elder.medicines:
+            opening_query_parts.append(f"medicines: {', '.join(m.name for m in elder.medicines)}")
+        retrieved_memories = retrieve_relevant_memories(
+            elder_id=elder.elder_id,
+            query_text=" | ".join(opening_query_parts),
+            db=database,
+            embedder=emb_client,
+        )
+
+        system_prompt = build_system_prompt(
+            elder=elder,
+            weather=weather,
+            trends=trends,
+            memories=retrieved_memories,
+            language=language,
+        )
+        messages = build_conversation_messages(
+            turns=list(checkin.turns),
+            latest_elder_text="",
+            turn_number=0,
+            max_turns=MAX_ELDER_TURNS,
+            is_opening=True,
+        )
+
+        greeting = ""
+        used_opening_fallback = False
+        try:
+            raw_opening = llm_client.generate_turn(
+                system_prompt=system_prompt,
+                messages=messages,
+                elder=elder,
+                weather=weather,
+                trends=trends,
+                memories=retrieved_memories,
+                existing_extracted=checkin.extracted,
+                latest_text="",
+                turn_number=0,
+                language=language,
+            )
+            opening_contract, _ = validate_model_output(raw_opening, elder)
+            greeting = opening_contract.next_reply
+        except (ValidationError, ExternalServiceError, Exception) as exc:
+            used_opening_fallback = True
+            logger.warning(
+                "llm_opening_turn_failed",
+                correlation_id=correlation_id,
+                elder_id=elder.elder_id,
+                error_type=type(exc).__name__,
+            )
+            greeting = _build_opening_greeting(elder, language)
+
         checkin.turns.append(ConversationTurn(role="agent", text=greeting, ts=now_iso))
         if expected_version > 0:
             checkin.version += 1
@@ -145,7 +204,12 @@ def process_checkin_turn(
             done=False,
             risk_level="low",
             model_risk="low",
-            trace={"opening_turn": True},
+            trace={
+                "opening_turn": True,
+                "used_fallback": used_opening_fallback,
+                "retrieved_memories": [m.to_trace_dict() for m in retrieved_memories],
+                "weather": weather.model_dump(),
+            },
         )
 
     elder_text = request.text.strip()
@@ -156,7 +220,7 @@ def process_checkin_turn(
     recent_checkins = database.list_checkins_range(elder_id=elder.elder_id, start_ts=history_start, limit=100)
     trends = compute_trends(elder=elder, checkins=recent_checkins)
 
-    weather: WeatherContext = weather_adapter.get_weather(elder.city, elder.lat, elder.lon)
+    weather = weather_adapter.get_weather(elder.city, elder.lat, elder.lon)
 
     memory_query = elder_text
     if elder.conditions:

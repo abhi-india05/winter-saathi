@@ -253,6 +253,15 @@ class LocalSQLiteDatabaseAdapter:
                     PRIMARY KEY (elder_id, ts)
                 );
                 CREATE INDEX IF NOT EXISTS idx_alerts_alert_id ON alerts(alert_id);
+
+                CREATE TABLE IF NOT EXISTS users (
+                    user_id TEXT PRIMARY KEY,
+                    email TEXT NOT NULL UNIQUE,
+                    name TEXT NOT NULL,
+                    password_hash TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
                 """
             )
             self._conn.commit()
@@ -260,7 +269,7 @@ class LocalSQLiteDatabaseAdapter:
     def clear_all(self) -> None:
         with self._lock:
             self._conn.executescript(
-                "DELETE FROM elders; DELETE FROM checkins; DELETE FROM memory; DELETE FROM alerts;"
+                "DELETE FROM elders; DELETE FROM checkins; DELETE FROM memory; DELETE FROM alerts; DELETE FROM users;"
             )
             self._conn.commit()
 
@@ -402,6 +411,43 @@ class LocalSQLiteDatabaseAdapter:
 
     def update_alert(self, alert: AlertRecord) -> None:
         self.put_alert(alert)
+
+    def create_user(
+        self, *, user_id: str, email: str, name: str, password_hash: str, created_at: str
+    ) -> dict[str, str]:
+        normalized_email = email.strip().lower()
+        with self._lock:
+            existing = self._conn.execute(
+                "SELECT user_id FROM users WHERE email = ?", (normalized_email,)
+            ).fetchone()
+            if existing is not None:
+                raise ConflictError("An account with this email already exists.")
+            self._conn.execute(
+                """
+                INSERT INTO users (user_id, email, name, password_hash, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (user_id, normalized_email, name.strip(), password_hash, created_at),
+            )
+            self._conn.commit()
+        return {"user_id": user_id, "email": normalized_email, "name": name.strip()}
+
+    def get_user_by_email(self, email: str) -> dict[str, str] | None:
+        normalized_email = email.strip().lower()
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT user_id, email, name, password_hash, created_at FROM users WHERE email = ?",
+                (normalized_email,),
+            ).fetchone()
+            if not row:
+                return None
+            return {
+                "user_id": str(row["user_id"]),
+                "email": str(row["email"]),
+                "name": str(row["name"]),
+                "password_hash": str(row["password_hash"]),
+                "created_at": str(row["created_at"]),
+            }
 
 
 _DB_INSTANCE: DatabaseAdapter | None = None

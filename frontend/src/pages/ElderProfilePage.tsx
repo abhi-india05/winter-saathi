@@ -193,7 +193,7 @@ export const ElderProfilePage: React.FC = () => {
                 id="elder-name"
                 {...register('name')}
                 className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                placeholder="Kamala Devi"
+                placeholder="e.g. Meera Verma"
               />
               {errors.name && <p className="mt-1 text-xs text-red-700">{errors.name.message}</p>}
             </div>
@@ -491,7 +491,7 @@ export const ElderProfilePage: React.FC = () => {
                 <input
                   id="consent-by"
                   {...register('consentGivenBy')}
-                  placeholder="Kamala Devi (recorded by Rohan Sharma)"
+                  placeholder="e.g. Meera Verma (recorded by Priya)"
                   className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
                 />
                 {errors.consentGivenBy && (

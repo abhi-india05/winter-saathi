@@ -56,7 +56,9 @@ def build_system_prompt(
             f"{lang_instruction}\n"
             "- Use short, simple sentences (next_reply MUST be at most 40 words).\n"
             "- Ask ONLY ONE question at a time.\n"
-            "- Cover medicines due today (by exact profile name), any symptoms, whether the room is warm, and mood.\n"
+            "- Dynamically decide what question to ask next based on the full system state: elder profile, today's weather/cold-wave, "
+            "trend statistics, retrieved historical memories (RAG), and what has already been answered in this conversation.\n"
+            "- Over the conversation, cover medicines due today (by exact profile name), any symptoms, whether the room is warm, and mood.\n"
             "- Outdoor weather is NOT proof of room warmth; explicitly ask whether the room is warm.\n"
             "- Reference relevant past memories naturally without sounding robotic.\n"
             "- NEVER diagnose diseases, NEVER prescribe or change medication doses, NEVER tell the elder to stop prescribed medicine, "
@@ -86,6 +88,7 @@ def build_conversation_messages(
     latest_elder_text: str,
     turn_number: int,
     max_turns: int = 6,
+    is_opening: bool = False,
 ) -> list[dict[str, str]]:
     messages: list[dict[str, str]] = []
     leading_assistant_context: list[str] = []
@@ -106,16 +109,26 @@ def build_conversation_messages(
         else:
             messages.append({"role": role, "content": content})
 
-    safe_latest = sanitize_transcript_for_prompt(latest_elder_text)
     prefix = ""
     if leading_assistant_context:
         joined = "\n".join(leading_assistant_context)
         prefix = f"<previous_agent_greeting>{joined}</previous_agent_greeting>\n"
-    user_payload = (
-        f"{prefix}[Turn {turn_number} of {max_turns}]\n"
-        f"<elder_utterance>{safe_latest}</elder_utterance>\n"
-        "Respond strictly with the JSON contract."
-    )
+
+    if is_opening:
+        user_payload = (
+            f"{prefix}[Opening Turn 0 of {max_turns}]\n"
+            "Begin today's check-in. Greet the elder warmly by name and ask the single most relevant opening question "
+            "based on their profile, today's weather, trend statistics, and retrieved memories. "
+            "Set conversation_complete=false and respond strictly with the JSON contract."
+        )
+    else:
+        safe_latest = sanitize_transcript_for_prompt(latest_elder_text)
+        user_payload = (
+            f"{prefix}[Turn {turn_number} of {max_turns}]\n"
+            f"<elder_utterance>{safe_latest}</elder_utterance>\n"
+            "Decide the next question dynamically from what remains uncovered in the system state, or complete the check-in. "
+            "Respond strictly with the JSON contract."
+        )
     if messages and messages[-1]["role"] == "user":
         messages[-1]["content"] += "\n" + user_payload
     else:

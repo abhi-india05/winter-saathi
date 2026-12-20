@@ -37,6 +37,16 @@ class Settings:
     user_pool_client_id: str
     identity_pool_id: str
     frontend_base_url: str
+    llm_provider: str
+    openai_api_key: str
+    openai_base_url: str
+    openai_model: str
+    gemini_api_key: str
+    gemini_model: str
+    anthropic_api_key: str
+    anthropic_model: str
+    ollama_base_url: str
+    ollama_model: str
 
     @property
     def is_mock(self) -> bool:
@@ -96,6 +106,16 @@ def load_settings() -> Settings:
         user_pool_client_id=os.getenv("USER_POOL_CLIENT_ID", "").strip(),
         identity_pool_id=os.getenv("IDENTITY_POOL_ID", "").strip(),
         frontend_base_url=os.getenv("FRONTEND_BASE_URL", "http://localhost:5173").strip(),
+        llm_provider=os.getenv("LLM_PROVIDER", "auto").strip().lower(),
+        openai_api_key=os.getenv("OPENAI_API_KEY", "").strip(),
+        openai_base_url=os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").strip().rstrip("/"),
+        openai_model=os.getenv("OPENAI_MODEL", "gpt-4o-mini").strip(),
+        gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
+        gemini_model=os.getenv("GEMINI_MODEL", "gemini-2.0-flash").strip(),
+        anthropic_api_key=os.getenv("ANTHROPIC_API_KEY", "").strip(),
+        anthropic_model=os.getenv("ANTHROPIC_MODEL", "claude-3-5-haiku-latest").strip(),
+        ollama_base_url=os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").strip().rstrip("/"),
+        ollama_model=os.getenv("OLLAMA_MODEL", "").strip(),
     )
 
 

@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import re
+import urllib.error
+import urllib.request
 from typing import Any, Literal, Protocol, cast
 
 from common.aws_clients import get_boto_client
@@ -87,6 +89,201 @@ class BedrockClaudeAdapter:
         if not text_parts:
             raise ExternalServiceError("Bedrock returned empty content.")
         return "\n".join(text_parts).strip()
+
+
+def _http_post_json(url: str, payload: dict[str, Any], headers: dict[str, str]) -> dict[str, Any]:
+    data = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=25) as resp:
+            raw_body = resp.read().decode("utf-8")
+            parsed = json.loads(raw_body)
+            if not isinstance(parsed, dict):
+                raise ExternalServiceError("LLM endpoint returned non-object JSON.")
+            return parsed
+    except urllib.error.HTTPError as exc:
+        err_detail = exc.read().decode("utf-8", errors="ignore")[:300]
+        raise ExternalServiceError(f"LLM HTTP {exc.code}: {err_detail}") from exc
+    except Exception as exc:
+        raise ExternalServiceError(f"LLM request failed: {exc}") from exc
+
+
+class OpenAILLMAdapter:
+    """OpenAI / OpenAI-compatible chat completions adapter."""
+
+    def generate_turn(
+        self,
+        system_prompt: str,
+        messages: list[dict[str, str]],
+        elder: ElderProfile,
+        weather: WeatherContext,
+        trends: TrendStats,
+        memories: list[RetrievedMemory],
+        existing_extracted: dict[str, Any],
+        latest_text: str,
+        turn_number: int,
+        language: str,
+    ) -> str:
+        settings = get_settings()
+        if not settings.openai_api_key:
+            raise ExternalServiceError("OPENAI_API_KEY is not configured.")
+        full_messages = [{"role": "system", "content": system_prompt}, *messages]
+        payload: dict[str, Any] = {
+            "model": settings.openai_model,
+            "temperature": 0.3,
+            "max_tokens": 500,
+            "response_format": {"type": "json_object"},
+            "messages": full_messages,
+        }
+        raw = _http_post_json(
+            f"{settings.openai_base_url}/chat/completions",
+            payload,
+            {
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {settings.openai_api_key}",
+            },
+        )
+        choices = raw.get("choices") or []
+        if not choices or not isinstance(choices[0], dict):
+            raise ExternalServiceError("OpenAI returned no choices.")
+        content = str((choices[0].get("message") or {}).get("content") or "").strip()
+        if not content:
+            raise ExternalServiceError("OpenAI returned empty content.")
+        return content
+
+
+class GeminiLLMAdapter:
+    """Google Gemini generateContent adapter."""
+
+    def generate_turn(
+        self,
+        system_prompt: str,
+        messages: list[dict[str, str]],
+        elder: ElderProfile,
+        weather: WeatherContext,
+        trends: TrendStats,
+        memories: list[RetrievedMemory],
+        existing_extracted: dict[str, Any],
+        latest_text: str,
+        turn_number: int,
+        language: str,
+    ) -> str:
+        settings = get_settings()
+        if not settings.gemini_api_key:
+            raise ExternalServiceError("GEMINI_API_KEY is not configured.")
+        contents = [
+            {
+                "role": "model" if m["role"] == "assistant" else "user",
+                "parts": [{"text": m["content"]}],
+            }
+            for m in messages
+        ]
+        payload: dict[str, Any] = {
+            "systemInstruction": {"parts": [{"text": system_prompt}]},
+            "contents": contents,
+            "generationConfig": {
+                "temperature": 0.3,
+                "maxOutputTokens": 500,
+                "responseMimeType": "application/json",
+            },
+        }
+        url = (
+            f"https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{settings.gemini_model}:generateContent?key={settings.gemini_api_key}"
+        )
+        raw = _http_post_json(url, payload, {"Content-Type": "application/json"})
+        candidates = raw.get("candidates") or []
+        if not candidates or not isinstance(candidates[0], dict):
+            raise ExternalServiceError("Gemini returned no candidates.")
+        parts = ((candidates[0].get("content") or {}).get("parts")) or []
+        text_parts = [str(p.get("text", "")) for p in parts if isinstance(p, dict)]
+        content = "\n".join(text_parts).strip()
+        if not content:
+            raise ExternalServiceError("Gemini returned empty content.")
+        return content
+
+
+class AnthropicLLMAdapter:
+    """Direct Anthropic Messages API adapter."""
+
+    def generate_turn(
+        self,
+        system_prompt: str,
+        messages: list[dict[str, str]],
+        elder: ElderProfile,
+        weather: WeatherContext,
+        trends: TrendStats,
+        memories: list[RetrievedMemory],
+        existing_extracted: dict[str, Any],
+        latest_text: str,
+        turn_number: int,
+        language: str,
+    ) -> str:
+        settings = get_settings()
+        if not settings.anthropic_api_key:
+            raise ExternalServiceError("ANTHROPIC_API_KEY is not configured.")
+        payload: dict[str, Any] = {
+            "model": settings.anthropic_model,
+            "max_tokens": 500,
+            "temperature": 0.3,
+            "system": system_prompt,
+            "messages": messages,
+        }
+        raw = _http_post_json(
+            "https://api.anthropic.com/v1/messages",
+            payload,
+            {
+                "Content-Type": "application/json",
+                "x-api-key": settings.anthropic_api_key,
+                "anthropic-version": "2023-06-01",
+            },
+        )
+        blocks = raw.get("content") or []
+        text_parts = [
+            str(b.get("text", ""))
+            for b in blocks
+            if isinstance(b, dict) and b.get("type") == "text"
+        ]
+        content = "\n".join(text_parts).strip()
+        if not content:
+            raise ExternalServiceError("Anthropic returned empty content.")
+        return content
+
+
+class OllamaLLMAdapter:
+    """Local Ollama chat adapter for open-weight models."""
+
+    def generate_turn(
+        self,
+        system_prompt: str,
+        messages: list[dict[str, str]],
+        elder: ElderProfile,
+        weather: WeatherContext,
+        trends: TrendStats,
+        memories: list[RetrievedMemory],
+        existing_extracted: dict[str, Any],
+        latest_text: str,
+        turn_number: int,
+        language: str,
+    ) -> str:
+        settings = get_settings()
+        if not settings.ollama_model:
+            raise ExternalServiceError("OLLAMA_MODEL is not configured.")
+        payload: dict[str, Any] = {
+            "model": settings.ollama_model,
+            "stream": False,
+            "format": "json",
+            "messages": [{"role": "system", "content": system_prompt}, *messages],
+        }
+        raw = _http_post_json(
+            f"{settings.ollama_base_url}/api/chat",
+            payload,
+            {"Content-Type": "application/json"},
+        )
+        content = str((raw.get("message") or {}).get("content") or "").strip()
+        if not content:
+            raise ExternalServiceError("Ollama returned empty content.")
+        return content
 
 
 def _merge_extracted(
@@ -200,6 +397,48 @@ class LocalDeterministicLLMAdapter:
         lower = latest_text.lower()
         first_name = elder.name.split()[0]
         is_hi = language == "hi-IN"
+
+        if turn_number == 0:
+            recent_mem = memories[0] if memories else None
+            if recent_mem and recent_mem.record.risk_level in {"moderate", "high", "critical"}:
+                reply = (
+                    f"Namaste {first_name} ji. Pichhle check-in ke baad aaj aap kaisa mehsoos kar rahi hain?"
+                    if is_hi
+                    else f"Hello {first_name} ji. Following up on your last check-in, how are you feeling today?"
+                )
+            elif weather.available and weather.temp_c is not None and weather.temp_c <= 10.0:
+                reply = (
+                    f"Namaste {first_name} ji. Aaj {elder.city} mein kaafi thand hai, kya aapka kamra garam hai?"
+                    if is_hi
+                    else f"Hello {first_name} ji. It is chilly in {elder.city} today—is your room warm and comfortable?"
+                )
+            elif elder.medicines:
+                med0 = elder.medicines[0]
+                reply = (
+                    f"Namaste {first_name} ji. Aaj subah ki {med0.purpose} wali goli, {med0.name}, li aapne?"
+                    if is_hi
+                    else f"Hello {first_name} ji. Did you take your {med0.name} ({med0.purpose}) medicine today?"
+                )
+            else:
+                reply = (
+                    f"Namaste {first_name} ji. Aaj aap kaisa mehsoos kar rahi hain?"
+                    if is_hi
+                    else f"Hello {first_name} ji. How are you feeling today?"
+                )
+            contract = ModelOutputContract(
+                symptoms=[],
+                medicines=[],
+                mood="ok",
+                room_warm=None,
+                risk_level="low",
+                reasons=[],
+                next_reply=reply,
+                conversation_complete=False,
+                escalate=EscalationInstruction(needed=False, to="family", message=""),
+                memory_summary="",
+                memory_tags=[],
+            )
+            return contract.model_dump_json()
 
         primary_contact = sorted(elder.contacts, key=lambda c: c.priority)[0].name if elder.contacts else "family"
 
@@ -434,7 +673,33 @@ def get_llm_adapter() -> LLMAdapter:
     global _LLM_ADAPTER
     if _LLM_ADAPTER is None:
         settings = get_settings()
-        _LLM_ADAPTER = LocalDeterministicLLMAdapter() if settings.is_mock else BedrockClaudeAdapter()
+        provider = settings.llm_provider
+        if provider == "bedrock":
+            _LLM_ADAPTER = BedrockClaudeAdapter()
+        elif provider == "openai":
+            _LLM_ADAPTER = OpenAILLMAdapter()
+        elif provider == "gemini":
+            _LLM_ADAPTER = GeminiLLMAdapter()
+        elif provider == "anthropic":
+            _LLM_ADAPTER = AnthropicLLMAdapter()
+        elif provider == "ollama":
+            _LLM_ADAPTER = OllamaLLMAdapter()
+        elif provider == "mock":
+            _LLM_ADAPTER = LocalDeterministicLLMAdapter()
+        else:
+            # auto: prefer real LLM provider whenever configured
+            if not settings.is_mock:
+                _LLM_ADAPTER = BedrockClaudeAdapter()
+            elif settings.openai_api_key:
+                _LLM_ADAPTER = OpenAILLMAdapter()
+            elif settings.gemini_api_key:
+                _LLM_ADAPTER = GeminiLLMAdapter()
+            elif settings.anthropic_api_key:
+                _LLM_ADAPTER = AnthropicLLMAdapter()
+            elif settings.ollama_model:
+                _LLM_ADAPTER = OllamaLLMAdapter()
+            else:
+                _LLM_ADAPTER = LocalDeterministicLLMAdapter()
     return _LLM_ADAPTER
 
 
