@@ -1,47 +1,68 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ProtectedRoute } from '../features/auth/ProtectedRoute';
-import { LoginPage } from '../pages/LoginPage';
-import { FamilyHomePage } from '../pages/FamilyHomePage';
-import { ElderDashboardPage } from '../pages/ElderDashboardPage';
-import { ElderProfilePage } from '../pages/ElderProfilePage';
-import { ElderCheckInPage } from '../pages/ElderCheckInPage';
-import { UnauthorizedPage } from '../pages/UnauthorizedPage';
-import { NotFoundPage } from '../pages/NotFoundPage';
+
+const LoginPage = lazy(() => import('../pages/LoginPage').then((m) => ({ default: m.LoginPage })));
+const FamilyHomePage = lazy(() =>
+  import('../pages/FamilyHomePage').then((m) => ({ default: m.FamilyHomePage }))
+);
+const ElderDashboardPage = lazy(() =>
+  import('../pages/ElderDashboardPage').then((m) => ({ default: m.ElderDashboardPage }))
+);
+const ElderProfilePage = lazy(() =>
+  import('../pages/ElderProfilePage').then((m) => ({ default: m.ElderProfilePage }))
+);
+const ElderCheckInPage = lazy(() =>
+  import('../pages/ElderCheckInPage').then((m) => ({ default: m.ElderCheckInPage }))
+);
+const UnauthorizedPage = lazy(() =>
+  import('../pages/UnauthorizedPage').then((m) => ({ default: m.UnauthorizedPage }))
+);
+const NotFoundPage = lazy(() =>
+  import('../pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage }))
+);
+
+const RouteLoader: React.FC = () => (
+  <div className="flex min-h-screen items-center justify-center bg-winter-cream p-6">
+    <p className="text-lg font-semibold text-winter-navy">Winter Saathi...</p>
+  </div>
+);
 
 export const AppRouter: React.FC = () => (
   <BrowserRouter>
-    <Routes>
-      <Route path="/" element={<Navigate to="/family" replace />} />
-      <Route path="/login" element={<LoginPage />} />
-      <Route
-        path="/family"
-        element={
-          <ProtectedRoute>
-            <FamilyHomePage />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/family/elder/:id"
-        element={
-          <ProtectedRoute>
-            <ElderDashboardPage />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/family/elder/:id/profile"
-        element={
-          <ProtectedRoute>
-            <ElderProfilePage />
-          </ProtectedRoute>
-        }
-      />
-      {/* Elder check-in route uses separate elder access token auth, never family session */}
-      <Route path="/elder/:id" element={<ElderCheckInPage />} />
-      <Route path="/unauthorized" element={<UnauthorizedPage />} />
-      <Route path="*" element={<NotFoundPage />} />
-    </Routes>
+    <Suspense fallback={<RouteLoader />}>
+      <Routes>
+        <Route path="/" element={<Navigate to="/family" replace />} />
+        <Route path="/login" element={<LoginPage />} />
+        <Route
+          path="/family"
+          element={
+            <ProtectedRoute>
+              <FamilyHomePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/family/elder/:id"
+          element={
+            <ProtectedRoute>
+              <ElderDashboardPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/family/elder/:id/profile"
+          element={
+            <ProtectedRoute>
+              <ElderProfilePage />
+            </ProtectedRoute>
+          }
+        />
+        {/* Elder check-in route uses separate elder access token auth, never family session */}
+        <Route path="/elder/:id" element={<ElderCheckInPage />} />
+        <Route path="/unauthorized" element={<UnauthorizedPage />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Routes>
+    </Suspense>
   </BrowserRouter>
 );

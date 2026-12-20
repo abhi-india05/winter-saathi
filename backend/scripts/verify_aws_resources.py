@@ -33,12 +33,30 @@ def main() -> None:
         checks["polly_kajal_hi_IN"] = f"ERROR ({exc})"
 
     try:
-        models = boto3.client("bedrock", region_name=region).list_foundation_models()
-        ids = {m["modelId"] for m in models.get("modelSummaries", [])}
-        target = os.getenv("BEDROCK_MODEL_ID", "anthropic.claude-3-5-haiku-20241022-v1:0")
+        bedrock = boto3.client("bedrock", region_name=region)
+        models = bedrock.list_foundation_models()
+        model_ids = {m["modelId"] for m in models.get("modelSummaries", [])}
+        profile_ids: set[str] = set()
+        try:
+            profiles = bedrock.list_inference_profiles()
+            profile_ids = {
+                p["inferenceProfileId"] for p in profiles.get("inferenceProfileSummaries", [])
+            }
+            profile_arns = {
+                p["inferenceProfileArn"] for p in profiles.get("inferenceProfileSummaries", [])
+            }
+            profile_ids |= profile_arns
+        except Exception:
+            pass
+        target = os.getenv("BEDROCK_MODEL_ID", "global.anthropic.claude-haiku-4-5-20251001-v1:0")
         emb = os.getenv("EMBEDDING_MODEL_ID", "amazon.titan-embed-text-v2:0")
-        checks["bedrock_llm"] = "OK" if target in ids else f"NOT_LISTED ({target})"
-        checks["bedrock_titan_v2"] = "OK" if emb in ids else f"NOT_LISTED ({emb})"
+        if target in model_ids:
+            checks["bedrock_llm"] = f"OK (foundation_model: {target})"
+        elif target in profile_ids:
+            checks["bedrock_llm"] = f"OK (inference_profile: {target})"
+        else:
+            checks["bedrock_llm"] = f"NOT_LISTED ({target})"
+        checks["bedrock_titan_v2"] = "OK" if emb in model_ids else f"NOT_LISTED ({emb})"
     except Exception as exc:
         checks["bedrock"] = f"ERROR ({exc})"
 

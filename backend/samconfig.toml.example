@@ -9,11 +9,12 @@ confirm_changeset = true
 capabilities = "CAPABILITY_IAM"
 parameter_overrides = [
   "AppEnv=production",
-  "BedrockModelId=anthropic.claude-3-5-haiku-20241022-v1:0",
+  "BedrockModelId=global.anthropic.claude-haiku-4-5-20251001-v1:0",
   "EmbeddingModelId=amazon.titan-embed-text-v2:0",
   "GuardrailId=REPLACE_WITH_GUARDRAIL_ID",
   "GuardrailVersion=1",
   "AlertEmail=family-alerts@example.com",
   "AllowedOrigin=https://main.your-amplify-app.amplifyapp.com",
-  "FrontendBaseUrl=https://main.your-amplify-app.amplifyapp.com"
+  "FrontendBaseUrl=https://main.your-amplify-app.amplifyapp.com",
+  "ElderTokenPepper=REPLACE_WITH_STRONG_RANDOM_PEPPER"
 ]

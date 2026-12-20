@@ -4,10 +4,12 @@ import json
 import unittest
 from datetime import UTC, datetime
 
-from common.auth import generate_elder_token
+from common.auth import create_dev_mock_token, generate_elder_token
 from common.logging_config import get_logger
-from common.models import CheckInAbandonRequest, CheckInRecord, CheckInTurnRequest, WeatherContext
+from common.models import CheckInAbandonRequest, CheckInRecord, CheckInTurnRequest, ConversationTurn, WeatherContext
+from common.prompts import build_conversation_messages
 from common.validation import sanitize_transcript_for_prompt
+from dashboard_api.handler import lambda_handler as dashboard_handler
 from orchestrator.handler import lambda_handler as orchestrator_handler
 from orchestrator.service import abandon_checkin, process_checkin_turn
 from scheduled_nudge.handler import run_scheduled_nudge
@@ -123,3 +125,72 @@ class TestExtraSecurityAndResilience(unittest.TestCase):
         )
         r2 = run_scheduled_nudge(now=due_time, db=self.db, notifier=self.notifier)
         self.assertEqual(r2["nudges_sent"], 0)
+
+    def test_scheduled_nudge_fires_only_once_per_slot_window(self) -> None:
+        # 09:00 IST == 03:30 UTC; 08:55 IST and 09:35 IST must NOT trigger
+        before_slot = datetime(2026, 12, 18, 3, 25, 0, tzinfo=UTC)
+        inside_slot = datetime(2026, 12, 18, 3, 35, 0, tzinfo=UTC)
+        next_tick = datetime(2026, 12, 18, 4, 5, 0, tzinfo=UTC)
+
+        self.assertEqual(run_scheduled_nudge(now=before_slot, db=self.db, notifier=self.notifier)["nudges_sent"], 0)
+        self.assertEqual(run_scheduled_nudge(now=inside_slot, db=self.db, notifier=self.notifier)["nudges_sent"], 1)
+        self.assertEqual(run_scheduled_nudge(now=next_tick, db=self.db, notifier=self.notifier)["nudges_sent"], 0)
+
+    def test_bedrock_messages_always_start_with_user_and_alternate(self) -> None:
+        turns = [
+            ConversationTurn(role="agent", text="Namaste Kamala ji.", ts="2026-12-18T03:30:00Z"),
+            ConversationTurn(role="elder", text="Nahi li.", ts="2026-12-18T03:30:10Z"),
+            ConversationTurn(role="agent", text="Kaisa lag raha hai?", ts="2026-12-18T03:30:15Z"),
+        ]
+        messages = build_conversation_messages(turns, "Thoda chakkar aa raha hai.", turn_number=2)
+        self.assertEqual(messages[0]["role"], "user")
+        self.assertEqual(messages[-1]["role"], "user")
+        self.assertIn("Namaste Kamala ji.", messages[0]["content"])
+        for i in range(1, len(messages)):
+            self.assertNotEqual(messages[i]["role"], messages[i - 1]["role"])
+
+    def test_dashboard_invalid_numeric_query_params_return_400(self) -> None:
+        jwt = create_dev_mock_token(user_id=self.elder.owner_user_id, email="demo@example.com")
+        resp = dashboard_handler({
+            "version": "2.0",
+            "rawPath": f"/elders/{self.elder.elder_id}/checkins",
+            "headers": {"Authorization": f"Bearer {jwt}"},
+            "queryStringParameters": {"days": "abc"},
+            "requestContext": {"http": {"method": "GET", "path": f"/elders/{self.elder.elder_id}/checkins"}},
+        })
+        self.assertEqual(resp["statusCode"], 400)
+        body = json.loads(resp["body"])
+        self.assertEqual(body["error"]["code"], "VALIDATION_ERROR")
+
+        alerts_resp = dashboard_handler({
+            "version": "2.0",
+            "rawPath": f"/elders/{self.elder.elder_id}/alerts",
+            "headers": {"Authorization": f"Bearer {jwt}"},
+            "queryStringParameters": {"limit": "not-a-number"},
+            "requestContext": {"http": {"method": "GET", "path": f"/elders/{self.elder.elder_id}/alerts"}},
+        })
+        self.assertEqual(alerts_resp["statusCode"], 400)
+
+    def test_config_fails_closed_for_mock_mode_in_production_or_staging(self) -> None:
+        import os
+        from unittest.mock import patch
+
+        from common.config import load_settings
+
+        with patch.dict(os.environ, {"APP_ENV": "production", "AWS_MODE": "mock"}, clear=False):
+            with self.assertRaises(RuntimeError):
+                load_settings()
+
+        with patch.dict(os.environ, {"APP_ENV": "staging", "AWS_MODE": "mock"}, clear=False):
+            with self.assertRaises(RuntimeError):
+                load_settings()
+
+        with patch.dict(os.environ, {"APP_ENV": "development", "AWS_MODE": "invalid"}, clear=False):
+            with self.assertRaises(ValueError):
+                load_settings()
+
+        with patch.dict(os.environ, {"APP_ENV": "production", "AWS_MODE": "aws"}, clear=False):
+            s = load_settings()
+            self.assertEqual(s.aws_mode, "aws")
+            self.assertFalse(s.is_mock)
+            self.assertEqual(s.bedrock_model_id, "global.anthropic.claude-haiku-4-5-20251001-v1:0")

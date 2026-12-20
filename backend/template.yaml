@@ -12,7 +12,7 @@ Parameters:
     AllowedValues: [development, staging, production]
   BedrockModelId:
     Type: String
-    Default: anthropic.claude-3-5-haiku-20241022-v1:0
+    Default: global.anthropic.claude-haiku-4-5-20251001-v1:0
   EmbeddingModelId:
     Type: String
     Default: amazon.titan-embed-text-v2:0
@@ -306,10 +306,10 @@ Resources:
       Events:
         CreateElder: { Type: HttpApi, Properties: { ApiId: !Ref WinterSaathiHttpApi, Path: /elders, Method: POST, Auth: { Authorizer: CognitoFamilyJwt } } }
         ListElders: { Type: HttpApi, Properties: { ApiId: !Ref WinterSaathiHttpApi, Path: /elders, Method: GET, Auth: { Authorizer: CognitoFamilyJwt } } }
-        GetElder: { Type: HttpApi, Properties: { ApiId: !Ref WinterSaathiHttpApi, Path: /elders/{id}, Method: GET, Auth: { Authorizer: CognitoFamilyJwt } } }
-        UpdateElder: { Type: HttpApi, Properties: { ApiId: !Ref WinterSaathiHttpApi, Path: /elders/{id}, Method: PUT, Auth: { Authorizer: CognitoFamilyJwt } } }
-        GenerateElderLink: { Type: HttpApi, Properties: { ApiId: !Ref WinterSaathiHttpApi, Path: /elders/{id}/elder-link, Method: POST, Auth: { Authorizer: CognitoFamilyJwt } } }
-        RevokeElderLink: { Type: HttpApi, Properties: { ApiId: !Ref WinterSaathiHttpApi, Path: /elders/{id}/elder-link/revoke, Method: POST, Auth: { Authorizer: CognitoFamilyJwt } } }
+        GetElder: { Type: HttpApi, Properties: { ApiId: !Ref WinterSaathiHttpApi, Path: "/elders/{id}", Method: GET, Auth: { Authorizer: CognitoFamilyJwt } } }
+        UpdateElder: { Type: HttpApi, Properties: { ApiId: !Ref WinterSaathiHttpApi, Path: "/elders/{id}", Method: PUT, Auth: { Authorizer: CognitoFamilyJwt } } }
+        GenerateElderLink: { Type: HttpApi, Properties: { ApiId: !Ref WinterSaathiHttpApi, Path: "/elders/{id}/elder-link", Method: POST, Auth: { Authorizer: CognitoFamilyJwt } } }
+        RevokeElderLink: { Type: HttpApi, Properties: { ApiId: !Ref WinterSaathiHttpApi, Path: "/elders/{id}/elder-link/revoke", Method: POST, Auth: { Authorizer: CognitoFamilyJwt } } }
 
   OrchestratorFunction:
     Type: AWS::Serverless::Function
@@ -333,6 +333,7 @@ Resources:
               Action: [bedrock:InvokeModel, bedrock:ApplyGuardrail]
               Resource:
                 - !Sub "arn:aws:bedrock:${AWS::Region}::foundation-model/*"
+                - "arn:aws:bedrock:::foundation-model/*"
                 - !Sub "arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/*"
                 - !Sub "arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:guardrail/*"
             - Effect: Allow
@@ -368,11 +369,11 @@ Resources:
                 - !GetAtt AlertsTable.Arn
                 - !Sub "${AlertsTable.Arn}/index/alert-id-index"
       Events:
-        GetCheckIns: { Type: HttpApi, Properties: { ApiId: !Ref WinterSaathiHttpApi, Path: /elders/{id}/checkins, Method: GET, Auth: { Authorizer: CognitoFamilyJwt } } }
-        GetTrends: { Type: HttpApi, Properties: { ApiId: !Ref WinterSaathiHttpApi, Path: /elders/{id}/trends, Method: GET, Auth: { Authorizer: CognitoFamilyJwt } } }
-        GetAlerts: { Type: HttpApi, Properties: { ApiId: !Ref WinterSaathiHttpApi, Path: /elders/{id}/alerts, Method: GET, Auth: { Authorizer: CognitoFamilyJwt } } }
-        GetMemories: { Type: HttpApi, Properties: { ApiId: !Ref WinterSaathiHttpApi, Path: /elders/{id}/memories, Method: GET, Auth: { Authorizer: CognitoFamilyJwt } } }
-        AckAlert: { Type: HttpApi, Properties: { ApiId: !Ref WinterSaathiHttpApi, Path: /alerts/{id}/ack, Method: POST, Auth: { Authorizer: CognitoFamilyJwt } } }
+        GetCheckIns: { Type: HttpApi, Properties: { ApiId: !Ref WinterSaathiHttpApi, Path: "/elders/{id}/checkins", Method: GET, Auth: { Authorizer: CognitoFamilyJwt } } }
+        GetTrends: { Type: HttpApi, Properties: { ApiId: !Ref WinterSaathiHttpApi, Path: "/elders/{id}/trends", Method: GET, Auth: { Authorizer: CognitoFamilyJwt } } }
+        GetAlerts: { Type: HttpApi, Properties: { ApiId: !Ref WinterSaathiHttpApi, Path: "/elders/{id}/alerts", Method: GET, Auth: { Authorizer: CognitoFamilyJwt } } }
+        GetMemories: { Type: HttpApi, Properties: { ApiId: !Ref WinterSaathiHttpApi, Path: "/elders/{id}/memories", Method: GET, Auth: { Authorizer: CognitoFamilyJwt } } }
+        AckAlert: { Type: HttpApi, Properties: { ApiId: !Ref WinterSaathiHttpApi, Path: "/alerts/{id}/ack", Method: POST, Auth: { Authorizer: CognitoFamilyJwt } } }
 
   MissedCheckInSweeperFunction:
     Type: AWS::Serverless::Function

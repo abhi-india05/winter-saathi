@@ -5,10 +5,25 @@ applications:
       phases:
         preBuild:
           commands:
+            - node -v
             - npm ci
         build:
           commands:
+            - |
+              if [ "${VITE_APP_MODE:-}" != "aws" ]; then
+                echo "ERROR: VITE_APP_MODE must be set to 'aws' in AWS Amplify Hosting."
+                exit 1
+              fi
+              for var_name in VITE_API_URL VITE_USER_POOL_ID VITE_USER_POOL_CLIENT_ID VITE_IDENTITY_POOL_ID VITE_AWS_REGION; do
+                val="$(printenv "$var_name" || true)"
+                if [ -z "$val" ]; then
+                  echo "ERROR: Required Amplify environment variable $var_name is missing."
+                  exit 1
+                fi
+              done
+            - npm run typecheck
             - npm run build
+            - npm run verify:prod-bundle
       artifacts:
         baseDirectory: dist
         files:

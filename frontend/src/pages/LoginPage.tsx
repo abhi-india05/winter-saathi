@@ -52,7 +52,7 @@ export const LoginPage: React.FC = () => {
 
         <p className="mt-4 text-sm leading-relaxed text-winter-slate">{t.login.subtitle}</p>
 
-        {APP_CONFIG.appMode === 'mock' && (
+        {import.meta.env.DEV && APP_CONFIG.appMode === 'mock' && (
           <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
             <p className="font-semibold">{t.login.mockBanner}</p>
             <button

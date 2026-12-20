@@ -91,5 +91,10 @@ export async function signInFamily(email: string, password: string): Promise<Sto
   if (APP_CONFIG.appMode === 'aws') {
     return loginWithCognito(email, password);
   }
-  return loginWithDevMock(email, password);
+  if (import.meta.env.DEV) {
+    return loginWithDevMock(email, password);
+  }
+  throw new Error(
+    'Mock authentication is disabled in production builds. Configure VITE_APP_MODE=aws and Amazon Cognito.'
+  );
 }

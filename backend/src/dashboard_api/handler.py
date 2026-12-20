@@ -5,7 +5,13 @@ from typing import Any
 
 from common.auth import authenticate_family, ensure_elder_ownership
 from common.database import get_database
-from common.errors import AppError, NotFoundError, error_response, json_response
+from common.errors import (
+    AppError,
+    NotFoundError,
+    ValidationError,
+    error_response,
+    json_response,
+)
 from common.ids import new_correlation_id
 from common.logging_config import get_logger
 from common.time_utils import days_ago_utc_iso, utc_now_iso
@@ -13,6 +19,17 @@ from common.trends import compute_trends
 from common.weather import get_weather_adapter
 
 logger = get_logger("winter_saathi.dashboard_api")
+
+
+def _parse_int_param(qs: dict[str, Any], name: str, default: int, minimum: int, maximum: int) -> int:
+    raw = qs.get(name)
+    if raw is None or str(raw).strip() == "":
+        return default
+    try:
+        value = int(str(raw).strip())
+    except ValueError as exc:
+        raise ValidationError(f"Query parameter '{name}' must be an integer.") from exc
+    return min(maximum, max(minimum, value))
 
 
 def _extract_method_and_path(event: dict[str, Any]) -> tuple[str, str]:
@@ -71,7 +88,7 @@ def lambda_handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]
         qs = event.get("queryStringParameters") or {}
 
         if resource == "checkins":
-            days = min(90, max(1, int(qs.get("days", "14"))))
+            days = _parse_int_param(qs, "days", default=14, minimum=1, maximum=90)
             start_ts = days_ago_utc_iso(days)
             records = db.list_checkins_range(elder_id=elder_id, start_ts=start_ts, limit=100)
             return json_response(
@@ -94,7 +111,7 @@ def lambda_handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]
             )
 
         if resource == "alerts":
-            limit = min(100, max(1, int(qs.get("limit", "50"))))
+            limit = _parse_int_param(qs, "limit", default=50, minimum=1, maximum=100)
             alerts = db.list_alerts(elder_id=elder_id, limit=limit)
             return json_response(
                 200,
@@ -104,7 +121,7 @@ def lambda_handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]
             )
 
         if resource == "memories":
-            limit = min(60, max(1, int(qs.get("limit", "20"))))
+            limit = _parse_int_param(qs, "limit", default=20, minimum=1, maximum=60)
             memories = db.list_memories(elder_id=elder_id, limit=limit)
             return json_response(
                 200,

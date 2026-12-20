@@ -88,14 +88,31 @@ def build_conversation_messages(
     max_turns: int = 6,
 ) -> list[dict[str, str]]:
     messages: list[dict[str, str]] = []
+    leading_assistant_context: list[str] = []
+
     for t in turns:
         role = "user" if t.role == "elder" else "assistant"
         content = sanitize_transcript_for_prompt(t.text) if role == "user" else t.text
-        messages.append({"role": role, "content": content})
+        if not messages and role == "assistant":
+            # Amazon Bedrock Anthropic Messages API requires the first message to use role="user".
+            leading_assistant_context.append(content)
+            continue
+        if not messages and leading_assistant_context:
+            joined = "\n".join(leading_assistant_context)
+            content = f"<previous_agent_greeting>{joined}</previous_agent_greeting>\n{content}"
+            leading_assistant_context.clear()
+        if messages and messages[-1]["role"] == role:
+            messages[-1]["content"] += "\n" + content
+        else:
+            messages.append({"role": role, "content": content})
 
     safe_latest = sanitize_transcript_for_prompt(latest_elder_text)
+    prefix = ""
+    if leading_assistant_context:
+        joined = "\n".join(leading_assistant_context)
+        prefix = f"<previous_agent_greeting>{joined}</previous_agent_greeting>\n"
     user_payload = (
-        f"[Turn {turn_number} of {max_turns}]\n"
+        f"{prefix}[Turn {turn_number} of {max_turns}]\n"
         f"<elder_utterance>{safe_latest}</elder_utterance>\n"
         "Respond strictly with the JSON contract."
     )

@@ -75,6 +75,8 @@ jobs:
         run: npm run test
       - name: Production Vite PWA build
         run: npm run build
+      - name: Verify production bundle excludes mock auth and API SW cache
+        run: npm run verify:prod-bundle
 
   infrastructure:
     name: AWS SAM Template Validation

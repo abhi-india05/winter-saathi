@@ -44,11 +44,19 @@ class Settings:
 
 
 def load_settings() -> Settings:
+    app_env = os.getenv("APP_ENV", "development").strip()
     aws_mode = os.getenv("AWS_MODE", "mock").strip().lower()
     if aws_mode not in {"aws", "mock"}:
-        aws_mode = "mock"
+        raise ValueError(
+            f"Invalid AWS_MODE='{aws_mode}'. Expected 'aws' or 'mock'."
+        )
+    if app_env.lower() in {"production", "staging"} and aws_mode != "aws":
+        raise RuntimeError(
+            f"Refusing to start with AWS_MODE='{aws_mode}' when APP_ENV='{app_env}'. "
+            "Staging and production deployments must run with AWS_MODE=aws."
+        )
     return Settings(
-        app_env=os.getenv("APP_ENV", "development").strip(),
+        app_env=app_env,
         aws_region=os.getenv("AWS_REGION", "ap-south-1").strip(),
         aws_mode=aws_mode,
         elders_table=os.getenv("ELDERS_TABLE", "WinterSaathi-Elders").strip(),
@@ -58,7 +66,7 @@ def load_settings() -> Settings:
         audio_bucket=os.getenv("AUDIO_BUCKET", "winter-saathi-audio-local").strip(),
         alert_topic_arn=os.getenv("ALERT_TOPIC_ARN", "").strip(),
         bedrock_model_id=os.getenv(
-            "BEDROCK_MODEL_ID", "anthropic.claude-3-5-haiku-20241022-v1:0"
+            "BEDROCK_MODEL_ID", "global.anthropic.claude-haiku-4-5-20251001-v1:0"
         ).strip(),
         embedding_model_id=os.getenv(
             "EMBEDDING_MODEL_ID", "amazon.titan-embed-text-v2:0"

@@ -43,7 +43,10 @@ def run_scheduled_nudge(
         for slot in slots:
             h, m = map(int, slot.split(":"))
             slot_minutes = h * 60 + m
-            if abs(current_minutes - slot_minutes) <= 30:
+            # Half-open [0, 30) window after the slot avoids duplicate nudges
+            # on the 30-minute EventBridge schedule and handles midnight wrap.
+            delta_minutes = (current_minutes - slot_minutes) % 1440
+            if 0 <= delta_minutes < 30:
                 due_slot = slot
                 break
 

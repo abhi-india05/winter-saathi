@@ -19,6 +19,7 @@
       "Action": ["bedrock:InvokeModel", "bedrock:ApplyGuardrail"],
       "Resource": [
         "arn:aws:bedrock:${AWS_REGION}::foundation-model/*",
+        "arn:aws:bedrock:::foundation-model/*",
         "arn:aws:bedrock:${AWS_REGION}:${ACCOUNT_ID}:inference-profile/*",
         "arn:aws:bedrock:${AWS_REGION}:${ACCOUNT_ID}:guardrail/*"
       ]

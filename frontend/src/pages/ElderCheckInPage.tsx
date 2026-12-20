@@ -23,7 +23,11 @@ const SILENCE_TIMEOUT_MS = 10_000;
 export const ElderCheckInPage: React.FC = () => {
   const { id: elderId } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
-  const token = searchParams.get('token') || '';
+  const urlToken = searchParams.get('token') || '';
+  const tokenRef = useRef<string>(urlToken);
+  if (urlToken) {
+    tokenRef.current = urlToken;
+  }
   const isOnline = useOnlineStatus();
 
   const [bootstrap, setBootstrap] = useState<ElderSessionBootstrap | null>(null);
@@ -54,7 +58,8 @@ export const ElderCheckInPage: React.FC = () => {
   }, []);
 
   const loadBootstrap = useCallback(async () => {
-    if (!elderId || !token) {
+    const activeToken = tokenRef.current;
+    if (!elderId || !activeToken) {
       setBootstrapError('INVALID_TOKEN');
       setLoadingBootstrap(false);
       return;
@@ -62,9 +67,13 @@ export const ElderCheckInPage: React.FC = () => {
     setLoadingBootstrap(true);
     setBootstrapError(null);
     try {
-      const info = await apiClient.bootstrapElderSession(elderId, token);
+      const info = await apiClient.bootstrapElderSession(elderId, activeToken);
       setBootstrap(info);
       setLanguage(info.language);
+      // Remove the sensitive elder token from the visible URL once validated in memory.
+      if (typeof window !== 'undefined' && window.location.search.includes('token=')) {
+        window.history.replaceState(null, '', `/elder/${encodeURIComponent(elderId)}`);
+      }
     } catch (err) {
       if (
         err instanceof ApiClientError &&
@@ -77,7 +86,7 @@ export const ElderCheckInPage: React.FC = () => {
     } finally {
       setLoadingBootstrap(false);
     }
-  }, [elderId, token]);
+  }, [elderId]);
 
   const { stopListening } = voice;
 
@@ -107,7 +116,8 @@ export const ElderCheckInPage: React.FC = () => {
 
   const submitTranscript = useCallback(
     async (transcriptText: string) => {
-      if (!elderId || !token || !transcriptText.trim()) return;
+      const activeToken = tokenRef.current;
+      if (!elderId || !activeToken || !transcriptText.trim()) return;
       clearSilenceTimer();
       silenceRetriesRef.current = 0;
       setTurnError(null);
@@ -127,7 +137,7 @@ export const ElderCheckInPage: React.FC = () => {
             response_delay_sec: delaySec,
             language_override: language,
           },
-          token
+          activeToken
         );
         setSessionId(resp.session_id);
         setLastTurn(resp);
@@ -137,7 +147,7 @@ export const ElderCheckInPage: React.FC = () => {
         setScreenState('idle');
       }
     },
-    [clearSilenceTimer, elderId, language, sessionId, speakAndReturnToIdle, token]
+    [clearSilenceTimer, elderId, language, sessionId, speakAndReturnToIdle]
   );
 
   const handleMicPress = async () => {
@@ -159,12 +169,13 @@ export const ElderCheckInPage: React.FC = () => {
     }
 
     // Opening turn: first tap fetches personalized greeting from backend
-    if (!sessionId && elderId && token) {
+    const activeToken = tokenRef.current;
+    if (!sessionId && elderId && activeToken) {
       setScreenState('thinking');
       try {
         const opening = await apiClient.sendCheckInTurn(
           { elder_id: elderId, is_opening: true, language_override: language },
-          token
+          activeToken
         );
         setSessionId(opening.session_id);
         setLastTurn(opening);
@@ -185,11 +196,11 @@ export const ElderCheckInPage: React.FC = () => {
       if (silenceRetriesRef.current === 0 && agentText) {
         silenceRetriesRef.current = 1;
         await speakAndReturnToIdle(agentText, null, false, language);
-      } else if (elderId && token) {
+      } else if (elderId && tokenRef.current) {
         try {
           await apiClient.abandonCheckIn(
             { elder_id: elderId, session_id: sessionId, reason: 'elder_silent_10s' },
-            token
+            tokenRef.current
           );
         } catch {
           // Best-effort abandon reporting
